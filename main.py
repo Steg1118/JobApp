@@ -15,6 +15,13 @@ from pathlib import Path
 
 import yaml
 
+# Windows consoles default to a codepage (e.g. cp1252) that can't encode
+# everything Claude or a job posting might return (arrows, smart quotes, etc.);
+# without this, printing that text crashes instead of just displaying oddly.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 from filters.filter_engine import apply_filters, load_settings
 from sources import ashby, github_tracker, greenhouse, lever
 from submit._profile import load_applicant
