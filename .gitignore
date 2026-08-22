@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .env
 .claude/
+data/tailored/*.aux
+data/tailored/*.log
+data/tailored/*.out
