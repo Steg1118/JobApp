@@ -1,0 +1,66 @@
+location:
+  include:
+    - "San Francisco, CA"
+    - "South San Francisco, CA"
+    - "San Mateo, CA"
+    - "Santa Clara, CA"
+    - "San Jose, CA"
+    - "Mountain View, CA"
+    - "Sunnyvale, CA"
+    - "Palo Alto, CA"
+    - "Redwood City, CA"
+    - "Remote"
+  exclude:
+    - "Austin, TX"
+    - "Seattle, WA"
+
+role_focus:
+  include_keywords:
+    - "software engineer"
+    - "swe"
+    - "backend"
+    - "full stack"
+    - "game"
+    - "unity"
+  exclude_keywords:
+    - "sales engineer"
+    - "field engineer"
+    - "hardware"
+    - "electrical"
+  exclude_seniority_keywords:
+    - "senior"
+    - " sr."
+    - "sr "
+    - "staff"
+    - "principal"
+    - "lead "
+    - "manager"
+    - "director"
+    - "architect"
+    - "distinguished"
+    - "vp "
+    - "head of"
+
+degree_requirements:
+  exclude_masters_only: true
+  exclude_phd_only: true
+  min_experience_years: 0
+  max_experience_years: 1
+
+compensation:
+  min_hourly_equiv: 40   # only enforced when a posting exposes structured pay data; most
+  currency: USD           # Greenhouse/Lever/Ashby list endpoints don't, so this mostly no-ops today
+
+companies:
+  priority:
+    - roblox
+    - natera
+    - unity
+    - twitch
+    - figma
+  target_list_file: "sources/company_list.yaml"
+
+application_behavior:
+  mode: "queue"                # "queue" (review before submit) or "auto"
+  daily_application_cap: 25    # per-run cap: max postings queued in a single run
+  cover_letter: false

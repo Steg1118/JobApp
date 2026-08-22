@@ -1,0 +1,23 @@
+# Company board slugs, grouped by ATS platform.
+# Verified live against each platform's public API on 2026-08-21 — run
+# `python main.py verify-companies` any time to re-check.
+#
+# Unity Technologies and Uber were checked (roblox/unity/unity3d/uber slug guesses)
+# and are NOT on Greenhouse/Lever/Ashby under those names — likely Workday or a
+# custom ATS. Per the scope doc's Non-Goals, Workday-style postings aren't
+# auto-scraped in v1; find their real careers URL and handle manually, or if you
+# find their actual slug on one of these three platforms, add it below.
+
+greenhouse:
+  - roblox   # 1856 open postings at last check
+  - natera   # 402 open postings at last check
+  - figma    # 161 open postings at last check
+  - twitch   # 62 open postings at last check
+
+lever: []
+  # add slugs here, e.g.:
+  # - some-company
+
+ashby: []
+  # add slugs here, e.g.:
+  # - some-company
