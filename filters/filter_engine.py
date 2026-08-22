@@ -13,6 +13,9 @@ _PHD_RE = re.compile(r"\bph\.?d\.?\b", re.IGNORECASE)
 _MASTERS_REQUIRED_RE = re.compile(r"\bmaster'?s?\s+(required|degree required)\b", re.IGNORECASE)
 _PHD_REQUIRED_RE = re.compile(r"\bph\.?d\.?\s+(required|degree required)\b", re.IGNORECASE)
 
+_SEASON_YEAR_RE = re.compile(r"\b(winter|spring|summer|fall|autumn)\s*'?(20\d{2})\b", re.IGNORECASE)
+_SEASON_START_MONTH = {"winter": 1, "spring": 3, "summer": 6, "fall": 9, "autumn": 9}
+
 
 def load_settings(path: Path = SETTINGS_PATH) -> dict:
     with open(path, encoding="utf-8") as f:
@@ -57,8 +60,39 @@ def matches_degree_requirements(posting: dict, settings: dict) -> bool:
     return True
 
 
+def extract_start_signal(title: str) -> str | None:
+    """Best-effort "Season YYYY" extracted from a title, e.g. "[Summer 2027] ..."
+    -> "Summer 2027". Returns None if no season+year is mentioned (common for
+    full-time/new-grad roles, which usually don't pin a specific start month)."""
+    match = _SEASON_YEAR_RE.search(title or "")
+    if not match:
+        return None
+    return f"{match.group(1).title()} {match.group(2)}"
+
+
+def matches_start_availability(posting: dict, settings: dict) -> bool:
+    """Excludes postings whose title mentions a season+year start earlier than
+    `availability.earliest_start` (e.g. still in school -- can't start an
+    internship this summer). Postings with no season/year in the title (most
+    full-time/new-grad roles) are never excluded by this rule -- there's no
+    signal to act on, and those start dates are usually negotiable anyway.
+    """
+    earliest = settings.get("availability", {}).get("earliest_start")
+    if not earliest:
+        return True
+
+    match = _SEASON_YEAR_RE.search(posting.get("title") or "")
+    if not match:
+        return True
+
+    season, year = match.group(1).lower(), int(match.group(2))
+    posting_start = (year, _SEASON_START_MONTH[season])
+    earliest_year, earliest_month = (int(x) for x in earliest.split("-"))
+    return posting_start >= (earliest_year, earliest_month)
+
+
 def apply_filters(postings: list[dict], settings: dict | None = None) -> list[dict]:
-    """Return only postings that pass location, role, and degree-requirement filters."""
+    """Return only postings that pass location, role, degree, and start-availability filters."""
     settings = settings or load_settings()
     return [
         p
@@ -66,4 +100,5 @@ def apply_filters(postings: list[dict], settings: dict | None = None) -> list[di
         if matches_location(p, settings)
         and matches_role(p, settings)
         and matches_degree_requirements(p, settings)
+        and matches_start_availability(p, settings)
     ]

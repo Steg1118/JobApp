@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -17,6 +18,24 @@ import anthropic
 BASE_RESUME_TEX_PATH = Path(__file__).parent.parent / "resumes" / "base_resume.tex"
 ENV_PATH = Path(__file__).parent.parent / ".env"
 MODEL = "claude-opus-5"
+
+# Fallback if pdflatex isn't on this process's PATH -- Windows doesn't propagate
+# PATH changes to already-running processes (only new ones started after the
+# change), which bites long-lived processes like a Streamlit server started
+# before a PATH update.
+_MIKTEX_FALLBACK = Path.home() / "AppData/Local/Programs/MiKTeX/miktex/bin/x64/pdflatex.exe"
+
+
+def _pdflatex_path() -> str:
+    found = shutil.which("pdflatex")
+    if found:
+        return found
+    if _MIKTEX_FALLBACK.exists():
+        return str(_MIKTEX_FALLBACK)
+    raise RuntimeError(
+        "pdflatex not found on PATH or at the expected MiKTeX install location. "
+        "Install a LaTeX distribution (e.g. MiKTeX) or add it to PATH."
+    )
 
 SYSTEM_PROMPT = """You tailor a candidate's LaTeX resume to a specific job posting.
 
@@ -103,7 +122,7 @@ def compile_tex(tex_source: str, output_dir: Path, basename: str) -> Path:
 
     result = subprocess.run(
         [
-            "pdflatex",
+            _pdflatex_path(),
             "-interaction=nonstopmode",
             "-halt-on-error",
             f"-output-directory={output_dir}",

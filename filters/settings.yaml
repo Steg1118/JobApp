@@ -47,6 +47,14 @@ degree_requirements:
   min_experience_years: 0
   max_experience_years: 1
 
+availability:
+  # Excludes postings whose title names a season+year start earlier than this
+  # (e.g. "[Summer 2026] Intern" while you're still in school that summer).
+  # Based on graduating Dec 2026 -- adjust if your grad date changes.
+  # Roles with no season/year in the title (most full-time/new-grad postings)
+  # are never excluded by this -- there's no signal to act on.
+  earliest_start: "2027-01"
+
 compensation:
   min_hourly_equiv: 40   # only enforced when a posting exposes structured pay data; most
   currency: USD           # Greenhouse/Lever/Ashby list endpoints don't, so this mostly no-ops today

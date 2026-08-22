@@ -24,6 +24,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from filters.filter_engine import apply_filters, load_settings
 from sources import ashby, github_tracker, greenhouse, lever
+from sources.detect import detect_platform
 from submit._profile import load_applicant
 from submit.review_queue import review_and_fill
 from tailor.resume_tailor import compile_tex, tailor_resume
@@ -114,19 +115,33 @@ def cmd_run(args: argparse.Namespace) -> None:
             print(f"    {p['url']}")
 
 
+def resolve_ats(row: dict) -> tuple[str, str, str] | None:
+    """Returns (platform, company_slug, job_id) for a logged posting.
+
+    Rows sourced directly from greenhouse/lever/ashby already have this. Rows
+    from github_tracker (or any other fallback source) often still link to a
+    Greenhouse/Lever/Ashby page -- detect that from the URL so tailoring and
+    submission work on those too, instead of being stuck with no form-filler.
+    """
+    if row["source"] in DESCRIPTION_FETCHERS:
+        return row["source"], row["company_slug"], row["id"]
+    return detect_platform(row["url"])
+
+
 def _fetch_description(row: dict, description_file: str | None) -> str:
     if description_file:
         return Path(description_file).read_text(encoding="utf-8")
-    fetcher = DESCRIPTION_FETCHERS.get(row["source"])
-    if fetcher is None:
+    ats = resolve_ats(row)
+    if ats is None:
         print(
-            f"No JD fetcher for source '{row['source']}' -- pass --description-file "
-            f"with the JD text pasted in manually.",
+            f"Can't auto-fetch a JD for this posting (source '{row['source']}', URL doesn't "
+            f"match a known ATS) -- pass --description-file with the JD text pasted in manually.",
             file=sys.stderr,
         )
         sys.exit(1)
-    print(f"Fetching full job description from {row['source']}/{row['company_slug']}...")
-    return fetcher(row["company_slug"], row["id"])
+    platform, company_slug, job_id = ats
+    print(f"Fetching full job description from {platform}/{company_slug}...")
+    return DESCRIPTION_FETCHERS[platform](company_slug, job_id)
 
 
 def cmd_tailor(args: argparse.Namespace) -> None:
@@ -163,6 +178,16 @@ def cmd_queue(args: argparse.Namespace) -> None:
         print("No logged posting matches that URL. Run `python main.py run` first, or check the URL.", file=sys.stderr)
         sys.exit(1)
 
+    ats = resolve_ats(row)
+    if ats is None:
+        print(
+            f"No form-filler available -- source '{row['source']}' and the posting URL don't "
+            f"match a known ATS (Greenhouse/Lever/Ashby). Apply manually: {row['url']}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    platform, _, _ = ats
+
     safe_company = "".join(c if c.isalnum() else "_" for c in row["company"])
     tailored_pdf = TAILORED_DIR / f"{safe_company}_{row['id']}.pdf"
 
@@ -172,8 +197,8 @@ def cmd_queue(args: argparse.Namespace) -> None:
     if resume_path == profile["resume_abs_path"]:
         print("  (no tailored version found -- run `python main.py tailor --url ...` first for a JD-tailored resume)")
 
-    print(f"Opening {row['source']} application for {row['company']}: {row['title']}...")
-    review_and_fill(row["source"], row["url"], profile, resume_path)
+    print(f"Opening {platform} application for {row['company']}: {row['title']}...")
+    review_and_fill(platform, row["url"], profile, resume_path)
 
 
 def cmd_verify_companies(args: argparse.Namespace) -> None:
