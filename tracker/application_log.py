@@ -40,6 +40,14 @@ def load_seen_urls() -> set[str]:
         return {row["url"] for row in csv.DictReader(f)}
 
 
+def load_all() -> list[dict]:
+    """All logged rows, most recently logged first."""
+    _ensure_log_exists()
+    with open(LOG_PATH, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    return list(reversed(rows))
+
+
 def find_by_url(url: str) -> dict | None:
     """Look up a logged posting's source/company_slug/id, e.g. to re-fetch its
     full job description for resume tailoring."""

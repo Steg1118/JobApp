@@ -39,6 +39,21 @@ Resume tailoring also needs:
 
 ## Usage
 
+### Web UI (recommended)
+
+```
+streamlit run app.py
+```
+
+Opens a local browser dashboard with four tabs: **Find Postings** (pull/filter/log,
+with a results table), **Tracker Log** (the full CSV, filterable by status),
+**Tailor & Review** (pick a posting, tailor with one click, preview the compiled
+PDF inline, download it), and **Submit** (opens the review-queue browser for a
+selected posting -- runs `main.py queue` under the hood, since that step needs
+its own terminal for the manual-review pause).
+
+### CLI
+
 ```
 python main.py run                          # pull, filter, log matches
 python main.py run --with-github-tracker     # also pull from the New-Grad-2027 tracker
