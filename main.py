@@ -1,14 +1,11 @@
 """CLI entry point.
 
-Phase 1-3 (built): python main.py run
-    Pulls postings from every company in sources/company_list.yaml, applies
-    filters/settings.yaml, de-dupes against the tracker log, caps to
-    daily_application_cap, and logs the survivors as status "found".
-    Nothing is applied to yet -- resume tailoring (Phase 4) and form
-    submission (Phase 5-6) aren't built. This just tells you what *would*
-    get applied to, per the doc's build order.
+python main.py run              -- pull, filter, dedupe, cap, log matching postings (Phase 1-3)
+python main.py tailor --url ... -- Claude edits base_resume.tex for one posting, compiles a PDF (Phase 4)
+python main.py queue --url ...  -- opens a real browser, fills the form, pauses for you to submit (Phase 5)
 
-Phase 4-6 (not yet built): resume tailoring + form-fill + auto-submit.
+Phase 6 (auto-submit) is intentionally not built -- per the scope doc, that's a
+later step, only after several review-queue runs have been manually verified.
 """
 from __future__ import annotations
 
@@ -20,9 +17,19 @@ import yaml
 
 from filters.filter_engine import apply_filters, load_settings
 from sources import ashby, github_tracker, greenhouse, lever
+from submit._profile import load_applicant
+from submit.review_queue import review_and_fill
+from tailor.resume_tailor import compile_tex, tailor_resume
 from tracker import application_log
 
 COMPANY_LIST_PATH = Path(__file__).parent / "sources" / "company_list.yaml"
+TAILORED_DIR = Path(__file__).parent / "data" / "tailored"
+
+DESCRIPTION_FETCHERS = {
+    "greenhouse": greenhouse.fetch_description,
+    "lever": lever.fetch_description,
+    "ashby": ashby.fetch_description,
+}
 
 
 def load_company_list(path: Path = COMPANY_LIST_PATH) -> dict:
@@ -100,6 +107,68 @@ def cmd_run(args: argparse.Namespace) -> None:
             print(f"    {p['url']}")
 
 
+def _fetch_description(row: dict, description_file: str | None) -> str:
+    if description_file:
+        return Path(description_file).read_text(encoding="utf-8")
+    fetcher = DESCRIPTION_FETCHERS.get(row["source"])
+    if fetcher is None:
+        print(
+            f"No JD fetcher for source '{row['source']}' -- pass --description-file "
+            f"with the JD text pasted in manually.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    print(f"Fetching full job description from {row['source']}/{row['company_slug']}...")
+    return fetcher(row["company_slug"], row["id"])
+
+
+def cmd_tailor(args: argparse.Namespace) -> None:
+    row = application_log.find_by_url(args.url)
+    if row is None:
+        print(f"No logged posting matches that URL. Run `python main.py run` first, or check the URL.", file=sys.stderr)
+        sys.exit(1)
+
+    description = _fetch_description(row, args.description_file)
+
+    print(f"Tailoring resume for {row['company']}: {row['title']}...")
+    tex_source, notes = tailor_resume(row["title"], row["company"], description)
+
+    safe_company = "".join(c if c.isalnum() else "_" for c in row["company"])
+    basename = f"{safe_company}_{row['id']}"
+
+    print("Compiling tailored PDF...")
+    try:
+        pdf_path = compile_tex(tex_source, TAILORED_DIR, basename)
+        print(f"  PDF: {pdf_path}")
+    except RuntimeError as e:
+        print(f"  [warn] compile failed, .tex is still saved for manual fixing:\n{e}", file=sys.stderr)
+
+    print()
+    print("=== What changed ===")
+    print(notes)
+    print()
+    print(f"Tex source: {TAILORED_DIR / f'{basename}.tex'}")
+
+
+def cmd_queue(args: argparse.Namespace) -> None:
+    row = application_log.find_by_url(args.url)
+    if row is None:
+        print("No logged posting matches that URL. Run `python main.py run` first, or check the URL.", file=sys.stderr)
+        sys.exit(1)
+
+    safe_company = "".join(c if c.isalnum() else "_" for c in row["company"])
+    tailored_pdf = TAILORED_DIR / f"{safe_company}_{row['id']}.pdf"
+
+    profile = load_applicant()
+    resume_path = str(tailored_pdf) if tailored_pdf.exists() else profile["resume_abs_path"]
+    print(f"Using resume: {resume_path}")
+    if resume_path == profile["resume_abs_path"]:
+        print("  (no tailored version found -- run `python main.py tailor --url ...` first for a JD-tailored resume)")
+
+    print(f"Opening {row['source']} application for {row['company']}: {row['title']}...")
+    review_and_fill(row["source"], row["url"], profile, resume_path)
+
+
 def cmd_verify_companies(args: argparse.Namespace) -> None:
     company_list = load_company_list()
     modules = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby}
@@ -130,6 +199,23 @@ def main() -> None:
         "verify-companies", help="Check that every slug in company_list.yaml still resolves"
     )
     verify_parser.set_defaults(func=cmd_verify_companies)
+
+    tailor_parser = subparsers.add_parser(
+        "tailor", help="Claude edits base_resume.tex for one logged posting and compiles a tailored PDF"
+    )
+    tailor_parser.add_argument("--url", required=True, help="Posting URL, as logged by `run`")
+    tailor_parser.add_argument(
+        "--description-file",
+        help="Path to a text file with the JD, for sources without an auto-fetcher (e.g. github_tracker)",
+    )
+    tailor_parser.set_defaults(func=cmd_tailor)
+
+    queue_parser = subparsers.add_parser(
+        "queue",
+        help="Open a real browser, fill the application form, and pause for you to review/submit (never auto-submits)",
+    )
+    queue_parser.add_argument("--url", required=True, help="Posting URL, as logged by `run`")
+    queue_parser.set_defaults(func=cmd_queue)
 
     args = parser.parse_args()
     args.func(args)

@@ -21,6 +21,7 @@ def _normalize(job: dict, company_slug: str) -> dict:
     return {
         "source": "ashby",
         "company": company_slug,
+        "company_slug": company_slug,
         "id": job["id"],
         "title": job["title"].strip(),
         "location": job.get("location", ""),
@@ -29,6 +30,16 @@ def _normalize(job: dict, company_slug: str) -> dict:
         "department": job.get("department"),
         "description": job.get("descriptionHtml"),
     }
+
+
+def fetch_description(company_slug: str, job_id: str) -> str:
+    """The list endpoint already includes full descriptionHtml per job, so this
+    just re-pulls the board and picks out one posting by id.
+    """
+    for job in fetch_postings(company_slug):
+        if job["id"] == job_id:
+            return job["description"] or ""
+    raise ValueError(f"job {job_id} not found on ashby/{company_slug}")
 
 
 def verify_slug(company_slug: str) -> bool:

@@ -31,6 +31,7 @@ def _normalize(match: re.Match) -> dict:
     return {
         "source": "github_tracker",
         "company": match.group("company").strip(),
+        "company_slug": None,
         "id": match.group("url"),
         "title": match.group("role").strip(),
         "location": location,

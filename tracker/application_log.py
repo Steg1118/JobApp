@@ -13,7 +13,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 LOG_PATH = Path(__file__).parent.parent / "data" / "application_log.csv"
-FIELDNAMES = ["date_logged", "company", "title", "location", "source", "url", "status"]
+FIELDNAMES = [
+    "date_logged",
+    "company",
+    "company_slug",
+    "title",
+    "location",
+    "source",
+    "id",
+    "url",
+    "status",
+]
 
 
 def _ensure_log_exists() -> None:
@@ -30,6 +40,17 @@ def load_seen_urls() -> set[str]:
         return {row["url"] for row in csv.DictReader(f)}
 
 
+def find_by_url(url: str) -> dict | None:
+    """Look up a logged posting's source/company_slug/id, e.g. to re-fetch its
+    full job description for resume tailoring."""
+    _ensure_log_exists()
+    with open(LOG_PATH, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["url"] == url:
+                return row
+    return None
+
+
 def append(postings: list[dict], status: str) -> None:
     _ensure_log_exists()
     with open(LOG_PATH, "a", newline="", encoding="utf-8") as f:
@@ -40,9 +61,11 @@ def append(postings: list[dict], status: str) -> None:
                 {
                     "date_logged": now,
                     "company": p.get("company", ""),
+                    "company_slug": p.get("company_slug") or "",
                     "title": p.get("title", ""),
                     "location": p.get("location", ""),
                     "source": p.get("source", ""),
+                    "id": p.get("id", ""),
                     "url": p.get("url", ""),
                     "status": status,
                 }

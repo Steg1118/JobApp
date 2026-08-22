@@ -2,10 +2,10 @@
 requests>=2.31
 PyYAML>=6.0
 
-# Phase 4 (resume tailoring) -- uncomment when built
-# anthropic>=0.40
-# pypdf>=4.0
-# python-docx>=1.1
+# Phase 4 (resume tailoring)
+anthropic>=0.40
 
-# Phase 5-6 (form-fill/submission) -- uncomment when built
-# playwright>=1.45
+# python-docx -- uncomment if you ever need to output .docx instead of PDF
+
+# Phase 5 (form-fill/review-queue submission)
+playwright>=1.45
