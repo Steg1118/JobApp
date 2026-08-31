@@ -1,23 +1,23 @@
 """CLI entry point.
 
-python main.py run              -- pull, filter, dedupe, cap, log matching postings (Phase 1-3)
-python main.py tailor --url ... -- Claude edits base_resume.tex for one posting, compiles a PDF (Phase 4)
-python main.py queue --url ...  -- opens a real browser, fills the form, pauses for you to submit (Phase 5)
+python main.py run              -- pull, filter, dedupe, cap, log matching postings
+python main.py queue --url ...  -- opens a real browser, fills the form, pauses for you to submit
 
-Phase 6 (auto-submit) is intentionally not built -- per the scope doc, that's a
-later step, only after several review-queue runs have been manually verified.
+No AI/API key involved -- form-fill is plain Playwright against your
+submit/applicant.yaml, and you review/submit every application yourself.
 """
 from __future__ import annotations
 
 import argparse
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
 
 # Windows consoles default to a codepage (e.g. cp1252) that can't encode
-# everything Claude or a job posting might return (arrows, smart quotes, etc.);
-# without this, printing that text crashes instead of just displaying oddly.
+# everything a job posting might return (arrows, smart quotes, etc.); without
+# this, printing that text crashes instead of just displaying oddly.
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -27,17 +27,15 @@ from sources import ashby, github_tracker, greenhouse, lever
 from sources.detect import detect_platform
 from submit._profile import load_applicant
 from submit.review_queue import review_and_fill
-from tailor.resume_tailor import compile_tex, tailor_resume
 from tracker import application_log
 
 COMPANY_LIST_PATH = Path(__file__).parent / "sources" / "company_list.yaml"
-TAILORED_DIR = Path(__file__).parent / "data" / "tailored"
 
-DESCRIPTION_FETCHERS = {
-    "greenhouse": greenhouse.fetch_description,
-    "lever": lever.fetch_description,
-    "ashby": ashby.fetch_description,
-}
+# Platforms with a form-filler in submit/. Rows sourced directly from
+# greenhouse/lever/ashby already know their platform; rows from other sources
+# (e.g. github_tracker) often still link to one of these -- detect that from
+# the URL so they're submittable too, instead of stuck with "apply manually".
+KNOWN_PLATFORMS = {"greenhouse", "lever", "ashby"}
 
 
 def load_company_list(path: Path = COMPANY_LIST_PATH) -> dict:
@@ -45,32 +43,50 @@ def load_company_list(path: Path = COMPANY_LIST_PATH) -> dict:
         return yaml.safe_load(f)
 
 
+_PLATFORM_MODULES = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby}
+
+
+def _fetch_one(platform: str, slug: str, category: str) -> list[dict]:
+    try:
+        jobs = _PLATFORM_MODULES[platform].fetch_postings(slug)
+    except Exception as e:
+        print(f"  [warn] {platform}/{slug} failed: {e}", file=sys.stderr)
+        return []
+    for job in jobs:
+        job["category"] = category
+    return jobs
+
+
 def pull_all_postings(company_list: dict, include_github_tracker: bool) -> list[dict]:
+    """Fetches every configured company board in parallel -- with dozens of
+    companies now in company_list.yaml, doing this sequentially would make
+    every 'Pull & Filter Now' click take a minute or more.
+    """
+    jobs = [
+        (platform, slug, category)
+        for platform in _PLATFORM_MODULES
+        for slug, category in company_list.get(platform, {}).items()
+    ]
+
     postings: list[dict] = []
+    with ThreadPoolExecutor(max_workers=20) as ex:
+        futures = [ex.submit(_fetch_one, platform, slug, category) for platform, slug, category in jobs]
+        if include_github_tracker:
+            gh_tracker_future = ex.submit(github_tracker.fetch_postings)
+        else:
+            gh_tracker_future = None
 
-    for slug in company_list.get("greenhouse", []):
-        try:
-            postings.extend(greenhouse.fetch_postings(slug))
-        except Exception as e:
-            print(f"  [warn] greenhouse/{slug} failed: {e}", file=sys.stderr)
+        for f in futures:
+            postings.extend(f.result())
 
-    for slug in company_list.get("lever", []):
-        try:
-            postings.extend(lever.fetch_postings(slug))
-        except Exception as e:
-            print(f"  [warn] lever/{slug} failed: {e}", file=sys.stderr)
-
-    for slug in company_list.get("ashby", []):
-        try:
-            postings.extend(ashby.fetch_postings(slug))
-        except Exception as e:
-            print(f"  [warn] ashby/{slug} failed: {e}", file=sys.stderr)
-
-    if include_github_tracker:
-        try:
-            postings.extend(github_tracker.fetch_postings())
-        except Exception as e:
-            print(f"  [warn] github_tracker failed: {e}", file=sys.stderr)
+        if gh_tracker_future is not None:
+            try:
+                tracker_postings = gh_tracker_future.result()
+                for p in tracker_postings:
+                    p["category"] = "unknown"
+                postings.extend(tracker_postings)
+            except Exception as e:
+                print(f"  [warn] github_tracker failed: {e}", file=sys.stderr)
 
     return postings
 
@@ -116,60 +132,11 @@ def cmd_run(args: argparse.Namespace) -> None:
 
 
 def resolve_ats(row: dict) -> tuple[str, str, str] | None:
-    """Returns (platform, company_slug, job_id) for a logged posting.
-
-    Rows sourced directly from greenhouse/lever/ashby already have this. Rows
-    from github_tracker (or any other fallback source) often still link to a
-    Greenhouse/Lever/Ashby page -- detect that from the URL so tailoring and
-    submission work on those too, instead of being stuck with no form-filler.
-    """
-    if row["source"] in DESCRIPTION_FETCHERS:
+    """Returns (platform, company_slug, job_id) for a logged posting, or None
+    if it's not on a platform we have a form-filler for."""
+    if row["source"] in KNOWN_PLATFORMS:
         return row["source"], row["company_slug"], row["id"]
     return detect_platform(row["url"])
-
-
-def _fetch_description(row: dict, description_file: str | None) -> str:
-    if description_file:
-        return Path(description_file).read_text(encoding="utf-8")
-    ats = resolve_ats(row)
-    if ats is None:
-        print(
-            f"Can't auto-fetch a JD for this posting (source '{row['source']}', URL doesn't "
-            f"match a known ATS) -- pass --description-file with the JD text pasted in manually.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    platform, company_slug, job_id = ats
-    print(f"Fetching full job description from {platform}/{company_slug}...")
-    return DESCRIPTION_FETCHERS[platform](company_slug, job_id)
-
-
-def cmd_tailor(args: argparse.Namespace) -> None:
-    row = application_log.find_by_url(args.url)
-    if row is None:
-        print(f"No logged posting matches that URL. Run `python main.py run` first, or check the URL.", file=sys.stderr)
-        sys.exit(1)
-
-    description = _fetch_description(row, args.description_file)
-
-    print(f"Tailoring resume for {row['company']}: {row['title']}...")
-    tex_source, notes = tailor_resume(row["title"], row["company"], description)
-
-    safe_company = "".join(c if c.isalnum() else "_" for c in row["company"])
-    basename = f"{safe_company}_{row['id']}"
-
-    print("Compiling tailored PDF...")
-    try:
-        pdf_path = compile_tex(tex_source, TAILORED_DIR, basename)
-        print(f"  PDF: {pdf_path}")
-    except RuntimeError as e:
-        print(f"  [warn] compile failed, .tex is still saved for manual fixing:\n{e}", file=sys.stderr)
-
-    print()
-    print("=== What changed ===")
-    print(notes)
-    print()
-    print(f"Tex source: {TAILORED_DIR / f'{basename}.tex'}")
 
 
 def cmd_queue(args: argparse.Namespace) -> None:
@@ -188,14 +155,9 @@ def cmd_queue(args: argparse.Namespace) -> None:
         sys.exit(1)
     platform, _, _ = ats
 
-    safe_company = "".join(c if c.isalnum() else "_" for c in row["company"])
-    tailored_pdf = TAILORED_DIR / f"{safe_company}_{row['id']}.pdf"
-
     profile = load_applicant()
-    resume_path = str(tailored_pdf) if tailored_pdf.exists() else profile["resume_abs_path"]
+    resume_path = profile["resume_abs_path"]
     print(f"Using resume: {resume_path}")
-    if resume_path == profile["resume_abs_path"]:
-        print("  (no tailored version found -- run `python main.py tailor --url ...` first for a JD-tailored resume)")
 
     print(f"Opening {platform} application for {row['company']}: {row['title']}...")
     review_and_fill(platform, row["url"], profile, resume_path)
@@ -231,16 +193,6 @@ def main() -> None:
         "verify-companies", help="Check that every slug in company_list.yaml still resolves"
     )
     verify_parser.set_defaults(func=cmd_verify_companies)
-
-    tailor_parser = subparsers.add_parser(
-        "tailor", help="Claude edits base_resume.tex for one logged posting and compiles a tailored PDF"
-    )
-    tailor_parser.add_argument("--url", required=True, help="Posting URL, as logged by `run`")
-    tailor_parser.add_argument(
-        "--description-file",
-        help="Path to a text file with the JD, for sources without an auto-fetcher (e.g. github_tracker)",
-    )
-    tailor_parser.set_defaults(func=cmd_tailor)
 
     queue_parser = subparsers.add_parser(
         "queue",

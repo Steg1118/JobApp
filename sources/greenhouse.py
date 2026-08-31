@@ -33,17 +33,6 @@ def _normalize(job: dict, company_slug: str) -> dict:
     }
 
 
-def fetch_description(company_slug: str, job_id: str) -> str:
-    """Fetch the full JD for one posting -- the list endpoint omits content by
-    default (fetching it for every posting on every run would be wasteful for
-    boards with thousands of postings), so this is called on-demand per posting.
-    """
-    url = f"{BASE_URL.format(company=company_slug)}/{job_id}"
-    resp = requests.get(url, params={"content": "true"}, timeout=15)
-    resp.raise_for_status()
-    return resp.json().get("content", "")
-
-
 def verify_slug(company_slug: str) -> bool:
     """Cheap check that a board slug resolves before adding it to company_list.yaml."""
     resp = requests.get(BASE_URL.format(company=company_slug), timeout=15)

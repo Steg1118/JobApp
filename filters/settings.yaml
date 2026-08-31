@@ -1,5 +1,9 @@
 location:
-  include:
+  # Not a filter -- postings aren't excluded by location anymore, since target
+  # companies (especially game studios) span the whole US and beyond. Used
+  # only to bucket postings into "Bay Area" vs "Remote" vs "Other" for the
+  # checklist's location filter (see extract_location_bucket).
+  bay_area_markers:
     - "San Francisco, CA"
     - "South San Francisco, CA"
     - "San Mateo, CA"
@@ -9,10 +13,10 @@ location:
     - "Sunnyvale, CA"
     - "Palo Alto, CA"
     - "Redwood City, CA"
-    - "Remote"
-  exclude:
-    - "Austin, TX"
-    - "Seattle, WA"
+    - "Oakland, CA"
+    - "Berkeley, CA"
+    - "Emeryville, CA"
+    - "Bay Area"
 
 role_focus:
   include_keywords:
@@ -22,23 +26,36 @@ role_focus:
     - "full stack"
     - "game"
     - "unity"
+    - "unreal"
+    - "gameplay"
+    - "graphics"
+    - "engine programmer"
+    - "tools programmer"
+    - "systems programmer"
+    - "game developer"
+    - "software developer"
+    - "backend developer"
+    - "full stack developer"
   exclude_keywords:
     - "sales engineer"
     - "field engineer"
     - "hardware"
     - "electrical"
+    - "developer relations"
+    - "developer advocate"
+    - "developer engagement"
+    - "developer marketing"
   exclude_seniority_keywords:
     - "senior"
-    - " sr."
-    - "sr "
+    - "sr"
     - "staff"
     - "principal"
-    - "lead "
+    - "lead"
     - "manager"
     - "director"
     - "architect"
     - "distinguished"
-    - "vp "
+    - "vp"
     - "head of"
 
 degree_requirements:
@@ -60,13 +77,19 @@ compensation:
   currency: USD           # Greenhouse/Lever/Ashby list endpoints don't, so this mostly no-ops today
 
 companies:
-  priority:
-    - roblox
-    - natera
-    - unity
-    - twitch
-    - figma
   target_list_file: "sources/company_list.yaml"
+  # Purely a visual "how much effort should this application get" tag shown
+  # in the checklist -- it doesn't sort, filter, or change behavior. Match by
+  # company_slug (sources/company_list.yaml) where the company is sourced via
+  # an API, or by company name (case-insensitive) for anything else, e.g. from
+  # the GitHub tracker or a company we can't auto-source at all (Valve, Google).
+  # Anything not listed here defaults to tier 2.
+  tiers:
+    tier_1: # dream/high-fit -- worth hand-tailoring, don't rush these
+      - valve
+      - insomniac
+      - google
+    tier_3: [] # long-shot/volume plays -- add slugs/names you want minimal effort on
 
 application_behavior:
   mode: "queue"                # "queue" (review before submit) or "auto"

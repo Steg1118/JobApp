@@ -1,27 +1,32 @@
 # JobApp
 
-Automates the grind of finding entry-level SWE postings from Bay Area companies,
-filtering them against your preferences, tailoring your resume per posting via
-Claude, and filling out (not auto-submitting) applications. See
-`job_app_automation_scope.md` for the full design.
+Finds entry-level SWE postings -- game studios and general tech, Bay Area and
+beyond -- filters them against your preferences, and gives you a checklist/
+tracker to work through and apply to manually. No AI, no API key -- just
+sourcing, filtering, and tracking, plus an optional browser-prefill step. See
+`job_app_automation_scope.md` for the original design (resume tailoring and
+full automation are intentionally not built -- this ended up simpler than
+that on purpose).
 
 ## Status
 
-Build order follows the scope doc. **Phases 1-5 are built and working:**
-
-- Sourcing (Greenhouse/Lever/Ashby APIs + GitHub tracker fallback)
-- Filtering (location/role/seniority/degree rules)
-- Tracking (CSV log, dedup, per-run cap)
-- Resume tailoring -- Claude edits `resumes/base_resume.tex` per posting and
-  compiles a real tailored PDF via pdflatex (needs `ANTHROPIC_API_KEY` and a
-  LaTeX install -- see Setup)
-- Submission, review-queue mode -- Playwright fills the unambiguous personal-info
-  fields (name/email/phone/location/resume/LinkedIn/GitHub/website) on a real,
-  visible browser window, then pauses for you to answer screening/EEO/custom
-  questions and click submit yourself. **It never auto-submits.**
-
-**Phase 6 (auto-submit) is intentionally not built.** Per the scope doc, that's
-a later step, only after you've manually verified several review-queue runs.
+- Sourcing -- Greenhouse/Lever/Ashby APIs (62 companies as of 2026-08-31,
+  fetched in parallel) + GitHub tracker fallback, each tagged `gaming` or
+  `non_gaming`
+- Filtering -- role/seniority/degree/start-date rules; location is not a
+  filter (target companies span the whole US and beyond) but is bucketed
+  into Bay Area / Remote / Other for the checklist's filter
+- Tracking -- CSV log, dedup by URL, timestamped so it's obvious what's new
+  since your last pull, per-listing status (not applied / applied / no
+  response), delete
+- Tiers -- a visual-only "Tier 1/2/3" badge per listing (dream fit / solid
+  fit / volume play) so you know how much effort an application deserves.
+  Configured in `filters/settings.yaml`, doesn't filter or sort anything.
+- Optional prefill -- Playwright opens a real, visible browser and fills the
+  unambiguous personal-info fields (name/email/phone/location/resume/LinkedIn/
+  GitHub/website), then pauses for you to answer screening/EEO/custom
+  questions and click submit yourself. **It never auto-submits, and it's
+  plain browser automation -- no AI involved.**
 
 ## Setup
 
@@ -32,11 +37,6 @@ pip install -r requirements.txt
 playwright install chromium
 ```
 
-Resume tailoring also needs:
-- A [MiKTeX](https://miktex.org/) (or other) LaTeX install, with `pdflatex` on PATH
-- `ANTHROPIC_API_KEY` set in `.env` (copy `.env.example`) -- get a key at
-  https://console.anthropic.com/settings/keys
-
 ## Usage
 
 ### Web UI (recommended)
@@ -45,12 +45,12 @@ Resume tailoring also needs:
 streamlit run app.py
 ```
 
-Opens a local browser dashboard with four tabs: **Find Postings** (pull/filter/log,
-with a results table), **Tracker Log** (the full CSV, filterable by status),
-**Tailor & Review** (pick a posting, tailor with one click, preview the compiled
-PDF inline, download it), and **Submit** (opens the review-queue browser for a
-selected posting -- runs `main.py queue` under the hood, since that step needs
-its own terminal for the manual-review pause).
+Pull & filter postings, then work the checklist: each row shows the company,
+title, tier badge, location bucket, category, and when it was logged, with a
+link to open it yourself, a status dropdown (Not applied / Applied / No
+response), a Remove button, and an optional "Open & prefill" button for
+postings on a known platform. Filter the list by status, category, or
+location at the top.
 
 ### CLI
 
@@ -58,12 +58,8 @@ its own terminal for the manual-review pause).
 python main.py run                          # pull, filter, log matches
 python main.py run --with-github-tracker     # also pull from the New-Grad-2027 tracker
 python main.py verify-companies              # check company_list.yaml slugs still resolve
-python main.py tailor --url <posting_url>    # Claude tailors resumes/base_resume.tex, compiles a PDF
 python main.py queue --url <posting_url>     # opens a real browser, fills the form, pauses for you to submit
 ```
-
-`queue` uses the tailored PDF for that posting if one exists (run `tailor`
-first), otherwise falls back to `resumes/base_resume.pdf`.
 
 Every `run` prints a summary: how many postings were pulled, how many matched
 your filters, how many were new, and how many got logged vs. skipped for
@@ -71,19 +67,22 @@ hitting `daily_application_cap`. Full history lives in `data/application_log.csv
 
 ## Configuration
 
-- `sources/company_list.yaml` — which companies to pull from, by ATS platform
-- `filters/settings.yaml` — your location/role/degree/comp preferences and
-  `application_behavior.mode` (currently only `queue` is implemented)
+- `sources/company_list.yaml` — which companies to pull from, by ATS platform,
+  each tagged `gaming` or `non_gaming`
+- `filters/settings.yaml` — your role/degree/comp/start-date preferences, the
+  Bay Area location markers used for bucketing, and company tiers
 - `submit/applicant.yaml` — your name/email/phone/location/LinkedIn/GitHub/website,
   used to fill application forms. Screening/EEO/work-authorization questions are
-  deliberately left for you to answer by hand in the review-queue browser window.
-- `resumes/base_resume.tex` — source of truth for tailoring. Edit this (not the
-  `.pdf`, which is just the compiled output) if you want to change your resume content.
+  deliberately left for you to answer by hand in the prefill browser window.
+- `resumes/base_resume.pdf` — the resume used for every prefilled application.
 
 ## Notes
 
-- Unity Technologies and Uber aren't on Greenhouse/Lever/Ashby under any slug
-  guess tried so far -- see the comment in `company_list.yaml`.
+- Checked but not on Greenhouse/Lever/Ashby under any slug guess tried (likely
+  Workday or a fully custom/internal ATS): Valve, Mojang, Obsidian, Sega,
+  Unity, Uber, Google, Meta, Amazon, Microsoft, Apple. They'll only show up
+  via the GitHub-tracker fallback source, and you'd apply on their own
+  careers site -- see the comment in `company_list.yaml`.
 - Compensation filtering mostly no-ops today: Greenhouse/Lever/Ashby list
   endpoints rarely expose structured pay data.
 - Form-fill selectors were verified against live postings on 2026-08-21 for all

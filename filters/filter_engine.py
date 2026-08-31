@@ -22,27 +22,44 @@ def load_settings(path: Path = SETTINGS_PATH) -> dict:
         return yaml.safe_load(f)
 
 
-def matches_location(posting: dict, settings: dict) -> bool:
+def extract_location_bucket(posting: dict, settings: dict) -> str:
+    """Buckets a posting's location for the checklist's location filter.
+    Postings are no longer excluded by location at pull time -- target
+    companies (especially game studios) are spread across many regions, so
+    this is informational/filterable in the UI rather than a hard gate.
+    """
     loc = (posting.get("location") or "").lower()
     if not loc:
+        return "Unspecified"
+    if "remote" in loc:
+        return "Remote"
+    markers = [m.lower() for m in settings.get("location", {}).get("bay_area_markers", [])]
+    if any(m in loc for m in markers):
+        return "Bay Area"
+    return "Other"
+
+
+def _keyword_in(title: str, keyword: str) -> bool:
+    """Whole-word/phrase match, so short keywords like "unity" or "ea" don't
+    match as a substring of an unrelated word (e.g. "unity" inside "Community").
+    """
+    keyword = keyword.strip()
+    if not keyword:
         return False
-    excludes = [e.lower() for e in settings["location"].get("exclude", [])]
-    if any(e in loc for e in excludes):
-        return False
-    includes = [i.lower() for i in settings["location"].get("include", [])]
-    return any(i in loc for i in includes)
+    pattern = r"(?<![A-Za-z0-9])" + re.escape(keyword) + r"(?![A-Za-z0-9])"
+    return re.search(pattern, title, re.IGNORECASE) is not None
 
 
 def matches_role(posting: dict, settings: dict) -> bool:
-    title = (posting.get("title") or "").lower()
-    excludes = [e.lower() for e in settings["role_focus"].get("exclude_keywords", [])]
-    if any(e in title for e in excludes):
+    title = posting.get("title") or ""
+    excludes = settings["role_focus"].get("exclude_keywords", [])
+    if any(_keyword_in(title, e) for e in excludes):
         return False
-    seniority_excludes = [e.lower() for e in settings["role_focus"].get("exclude_seniority_keywords", [])]
-    if any(e in f" {title} " for e in seniority_excludes):
+    seniority_excludes = settings["role_focus"].get("exclude_seniority_keywords", [])
+    if any(_keyword_in(title, e) for e in seniority_excludes):
         return False
-    includes = [i.lower() for i in settings["role_focus"].get("include_keywords", [])]
-    return any(i in title for i in includes)
+    includes = settings["role_focus"].get("include_keywords", [])
+    return any(_keyword_in(title, i) for i in includes)
 
 
 def matches_degree_requirements(posting: dict, settings: dict) -> bool:
@@ -91,14 +108,34 @@ def matches_start_availability(posting: dict, settings: dict) -> bool:
     return posting_start >= (earliest_year, earliest_month)
 
 
+def compute_tier(posting: dict, settings: dict) -> int:
+    """1 = dream/high-fit company (worth hand-tailoring), 3 = long-shot/volume
+    play, 2 = everything else (default). Purely a visual priority tag for you
+    to decide how much effort an application deserves -- it doesn't filter,
+    sort, or change anything automatically.
+    """
+    tiers = settings.get("companies", {}).get("tiers", {})
+    slug = (posting.get("company_slug") or "").lower()
+    name = (posting.get("company") or "").lower()
+
+    tier_1 = {s.lower() for s in tiers.get("tier_1", [])}
+    tier_3 = {s.lower() for s in tiers.get("tier_3", [])}
+    if slug in tier_1 or name in tier_1:
+        return 1
+    if slug in tier_3 or name in tier_3:
+        return 3
+    return 2
+
+
 def apply_filters(postings: list[dict], settings: dict | None = None) -> list[dict]:
-    """Return only postings that pass location, role, degree, and start-availability filters."""
+    """Return only postings that pass role, degree, and start-availability filters.
+    Location is not a filter -- see extract_location_bucket for the UI filter instead.
+    """
     settings = settings or load_settings()
     return [
         p
         for p in postings
-        if matches_location(p, settings)
-        and matches_role(p, settings)
+        if matches_role(p, settings)
         and matches_degree_requirements(p, settings)
         and matches_start_availability(p, settings)
     ]

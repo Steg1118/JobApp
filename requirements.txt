@@ -1,13 +1,9 @@
-# Phase 1-3 (in use now)
+# Sourcing, filtering, tracking
 requests>=2.31
 PyYAML>=6.0
 
-# Phase 4 (resume tailoring)
-anthropic>=0.40
-
-# python-docx -- uncomment if you ever need to output .docx instead of PDF
-
-# Phase 5 (form-fill/review-queue submission)
+# Form-fill/review-queue submission (opens a real browser, prefills the
+# unambiguous fields, you review and submit yourself -- no AI involved)
 playwright>=1.45
 
 # Local web UI (app.py)

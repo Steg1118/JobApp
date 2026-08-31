@@ -1,23 +1,86 @@
-# Company board slugs, grouped by ATS platform.
-# Verified live against each platform's public API on 2026-08-21 — run
+# Company board slugs, grouped by ATS platform, each tagged "gaming" or
+# "non_gaming" for the checklist's category filter.
+#
+# Verified live against each platform's public API on 2026-08-31 -- run
 # `python main.py verify-companies` any time to re-check.
 #
-# Unity Technologies and Uber were checked (roblox/unity/unity3d/uber slug guesses)
-# and are NOT on Greenhouse/Lever/Ashby under those names — likely Workday or a
-# custom ATS. Per the scope doc's Non-Goals, Workday-style postings aren't
-# auto-scraped in v1; find their real careers URL and handle manually, or if you
-# find their actual slug on one of these three platforms, add it below.
+# Companies checked but NOT found on Greenhouse/Lever/Ashby under any slug
+# guess tried (likely Workday or a fully custom/internal ATS -- per the scope
+# doc's Non-Goals, those aren't auto-scraped in v1): Valve, Mojang, Obsidian,
+# Sega, Unity, Uber, Google, Meta, Amazon, Microsoft, Apple. If you find one
+# of these on Greenhouse/Lever/Ashby under a different slug, add it below --
+# otherwise they'll only show up here via the GitHub-tracker fallback source
+# (`--with-github-tracker`), and you'll apply on their own careers site.
 
 greenhouse:
-  - roblox   # 1856 open postings at last check
-  - natera   # 402 open postings at last check
-  - figma    # 161 open postings at last check
-  - twitch   # 62 open postings at last check
+  # gaming
+  roblox: gaming
+  twitch: gaming
+  naughtydog: gaming
+  bethesda: gaming
+  epicgames: gaming
+  riotgames: gaming
+  bungie: gaming
+  rockstargames: gaming
+  scopely: gaming
+  daybreakgames: gaming
+  # non-gaming
+  natera: non_gaming
+  figma: non_gaming
+  stripe: non_gaming
+  airbnb: non_gaming
+  coinbase: non_gaming
+  discord: non_gaming
+  brex: non_gaming
+  affirm: non_gaming
+  duolingo: non_gaming
+  pinterest: non_gaming
+  reddit: non_gaming
+  instacart: non_gaming
+  asana: non_gaming
+  dropbox: non_gaming
+  databricks: non_gaming
+  gusto: non_gaming
+  robinhood: non_gaming
+  twilio: non_gaming
+  scaleai: non_gaming
+  anthropic: non_gaming
+  webflow: non_gaming
+  samsara: non_gaming
+  gitlab: non_gaming
+  mongodb: non_gaming
+  elastic: non_gaming
+  chime: non_gaming
+  mercury: non_gaming
+  flexport: non_gaming
+  faire: non_gaming
+  calendly: non_gaming
+  vercel: non_gaming
 
-lever: []
-  # add slugs here, e.g.:
-  # - some-company
+lever:
+  # gaming
+  jagex: gaming
+  crypticstudios: gaming
+  # non-gaming
+  palantir: non_gaming
+  wealthfront: non_gaming
 
-ashby: []
-  # add slugs here, e.g.:
-  # - some-company
+ashby:
+  # gaming
+  niantic: gaming
+  supercell: gaming
+  thatgamecompany: gaming
+  # non-gaming
+  notion: non_gaming
+  plaid: non_gaming
+  ramp: non_gaming
+  openai: non_gaming
+  benchling: non_gaming
+  confluent: non_gaming
+  snowflake: non_gaming
+  patreon: non_gaming
+  substack: non_gaming
+  miro: non_gaming
+  linear: non_gaming
+  supabase: non_gaming
+  replit: non_gaming
