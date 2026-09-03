@@ -55,6 +55,7 @@ CITY_COORDS: dict[str, tuple[float, float]] = {
     "redmond": (47.6740, -122.1215),
     "kirkland": (47.6769, -122.2060),
     "portland": (45.5152, -122.6784),
+    "hillsboro": (45.5228, -122.9826),
     "denver": (39.7392, -104.9903),
     "salt lake city": (40.7608, -111.8910),
     "bozeman": (45.6770, -111.0429),

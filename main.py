@@ -23,7 +23,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from filters.filter_engine import apply_filters, load_settings
-from sources import ashby, github_tracker, greenhouse, lever
+from sources import ashby, github_tracker, greenhouse, lever, workday
 from sources.detect import detect_platform
 from submit._profile import load_applicant
 from submit.review_queue import review_and_fill
@@ -57,6 +57,17 @@ def _fetch_one(platform: str, slug: str, category: str) -> list[dict]:
     return jobs
 
 
+def _fetch_one_workday(slug: str, config: dict) -> list[dict]:
+    try:
+        jobs = workday.fetch_postings(config)
+    except Exception as e:
+        print(f"  [warn] workday/{slug} failed: {e}", file=sys.stderr)
+        return []
+    for job in jobs:
+        job["category"] = config.get("category", "unknown")
+    return jobs
+
+
 def pull_all_postings(company_list: dict, include_github_tracker: bool) -> list[dict]:
     """Fetches every configured company board in parallel -- with dozens of
     companies now in company_list.yaml, doing this sequentially would make
@@ -67,16 +78,20 @@ def pull_all_postings(company_list: dict, include_github_tracker: bool) -> list[
         for platform in _PLATFORM_MODULES
         for slug, category in company_list.get(platform, {}).items()
     ]
+    workday_jobs = list(company_list.get("workday", {}).items())
 
     postings: list[dict] = []
     with ThreadPoolExecutor(max_workers=20) as ex:
         futures = [ex.submit(_fetch_one, platform, slug, category) for platform, slug, category in jobs]
+        workday_futures = [ex.submit(_fetch_one_workday, slug, config) for slug, config in workday_jobs]
         if include_github_tracker:
             gh_tracker_future = ex.submit(github_tracker.fetch_postings)
         else:
             gh_tracker_future = None
 
         for f in futures:
+            postings.extend(f.result())
+        for f in workday_futures:
             postings.extend(f.result())
 
         if gh_tracker_future is not None:
@@ -168,6 +183,12 @@ def cmd_verify_companies(args: argparse.Namespace) -> None:
     modules = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby}
     all_ok = True
     for platform, slugs in company_list.items():
+        if platform == "workday":
+            for slug, config in slugs.items():
+                ok = workday.verify_slug(config)
+                all_ok = all_ok and ok
+                print(f"  [{'OK' if ok else 'FAIL'}] workday/{slug}")
+            continue
         if platform not in modules:
             continue
         for slug in slugs:

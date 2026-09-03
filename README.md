@@ -11,9 +11,10 @@ that on purpose).
 ## Status
 
 - Sourcing -- Greenhouse/Lever/Ashby APIs (62 companies as of 2026-08-31,
-  fetched in parallel) + GitHub tracker fallback, each tagged `gaming` or
-  `non_gaming`. Companies on Workday or a custom ATS (NVIDIA, Intel, Google,
-  Valve, etc.) aren't auto-scraped -- add their postings by hand from the
+  fetched in parallel) + NVIDIA and Intel via their public Workday search API
+  + GitHub tracker fallback, each tagged `gaming` or `non_gaming`. Companies
+  on Workday without a config here, or on a fully custom ATS (Google, Valve,
+  etc.), aren't auto-scraped -- add their postings by hand from the
   checklist's "Add a listing manually" form.
 - Filtering -- role/seniority/degree/start-date rules; location is not a
   filter (target companies span the whole US and beyond) but each posting is
@@ -90,16 +91,22 @@ hitting `daily_application_cap`. Full history lives in `data/application_log.csv
 
 - Checked but not on Greenhouse/Lever/Ashby under any slug guess tried (likely
   Workday or a fully custom/internal ATS): Valve, Mojang, Obsidian, Sega,
-  Unity, Uber, Google, Meta, Amazon, Microsoft, Apple, NVIDIA, Intel. They'll
-  only show up via the GitHub-tracker fallback source, or you can add one
-  from its own careers site with "Add a listing manually" -- see the comment
-  in `company_list.yaml`.
+  Unity, Uber, Google, Meta, Amazon, Microsoft, Apple. NVIDIA and Intel are
+  also on Workday but are sourced anyway via `sources/workday.py` (see
+  `company_list.yaml`'s `workday:` section) -- any other Workday-hosted
+  company can be added the same way if you find its tenant/host/site. Fully
+  custom ATSes will only show up via the GitHub-tracker fallback source, or
+  you can add a listing by hand with "Add a listing manually".
 - Compensation filtering mostly no-ops today: Greenhouse/Lever/Ashby list
   endpoints rarely expose structured pay data.
-- Application deadlines are never exposed by Greenhouse/Lever/Ashby's list
-  APIs either (checked live across 7 boards, thousands of postings -- always
-  null), so `deadline` is filled in by hand per listing rather than pulled
-  automatically.
+- Application deadlines aren't exposed by any source checked so far --
+  Greenhouse's `application_deadline` field is null on every posting checked
+  (7 boards, thousands of jobs), Workday's job-detail API has no deadline
+  field at all, and free-text scans of hundreds of descriptions turned up
+  zero genuine mentions (just false positives like "meet deadlines" as a
+  soft-skill requirement). Most entry-level SWE postings are rolling/until
+  filled, not deadline-bound. So `deadline` is filled in by hand per listing
+  once you see one on the actual posting page.
 - Form-fill selectors were verified against live postings on 2026-08-21 for all
   three platforms, but ATS templates do change and vary slightly per company --
   `queue` mode's whole design is to catch anything a selector misses, since you
