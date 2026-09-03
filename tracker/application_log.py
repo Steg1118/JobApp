@@ -6,6 +6,12 @@ One row per (source, id) posting. `status` tracks where it is in the pipeline:
   applied        -> you checked it off in the checklist as applied
   no_response    -> applied, but nothing back
   skipped_cap    -> matched filters but daily_application_cap was hit this run
+
+`deadline` (YYYY-MM-DD) is filled in by hand in the checklist -- none of the
+Greenhouse/Lever/Ashby APIs expose an application deadline, so there's no
+automated source for it. `source` is "manual" for postings you added
+yourself (e.g. a Workday-only company like NVIDIA or Intel) rather than one
+pulled from an ATS API.
 """
 from __future__ import annotations
 
@@ -25,6 +31,7 @@ FIELDNAMES = [
     "url",
     "status",
     "category",
+    "deadline",
 ]
 
 
@@ -93,6 +100,7 @@ def append(postings: list[dict], status: str) -> None:
                     "url": p.get("url", ""),
                     "status": status,
                     "category": p.get("category") or "unknown",
+                    "deadline": p.get("deadline") or "",
                 }
             )
 
@@ -108,6 +116,28 @@ def update_status(url: str, status: str) -> bool:
     for row in rows:
         if row["url"] == url:
             row["status"] = status
+            found = True
+
+    if found:
+        with open(LOG_PATH, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
+            writer.writeheader()
+            writer.writerows(rows)
+    return found
+
+
+def update_deadline(url: str, deadline: str) -> bool:
+    """Rewrites the logged row matching `url` with a manually-entered
+    application deadline (YYYY-MM-DD, or "" to clear it). Returns False if
+    no row matches."""
+    _ensure_log_exists()
+    with open(LOG_PATH, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+
+    found = False
+    for row in rows:
+        if row["url"] == url:
+            row["deadline"] = deadline
             found = True
 
     if found:

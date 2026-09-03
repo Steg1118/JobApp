@@ -1,22 +1,10 @@
-location:
-  # Not a filter -- postings aren't excluded by location anymore, since target
-  # companies (especially game studios) span the whole US and beyond. Used
-  # only to bucket postings into "Bay Area" vs "Remote" vs "Other" for the
-  # checklist's location filter (see extract_location_bucket).
-  bay_area_markers:
-    - "San Francisco, CA"
-    - "South San Francisco, CA"
-    - "San Mateo, CA"
-    - "Santa Clara, CA"
-    - "San Jose, CA"
-    - "Mountain View, CA"
-    - "Sunnyvale, CA"
-    - "Palo Alto, CA"
-    - "Redwood City, CA"
-    - "Oakland, CA"
-    - "Berkeley, CA"
-    - "Emeryville, CA"
-    - "Bay Area"
+home:
+  # Not a filter -- used to compute each posting's approximate straight-line
+  # distance from home for the checklist's distance filter (see
+  # extract_distance_info in filter_engine.py). Change this if you move.
+  label: "Placerville, CA"
+  lat: 38.7296
+  lon: -120.7985
 
 role_focus:
   include_keywords:
@@ -45,6 +33,10 @@ role_focus:
     - "developer advocate"
     - "developer engagement"
     - "developer marketing"
+    - "intern"
+    - "internship"
+    - "co-op"
+    - "coop"
   exclude_seniority_keywords:
     - "senior"
     - "sr"
@@ -65,10 +57,12 @@ degree_requirements:
   max_experience_years: 1
 
 availability:
-  # Excludes postings whose title names a season+year start earlier than this
-  # (e.g. "[Summer 2026] Intern" while you're still in school that summer).
-  # Based on graduating Dec 2026 -- adjust if your grad date changes.
-  # Roles with no season/year in the title (most full-time/new-grad postings)
+  # Internships/co-ops are excluded outright via role_focus.exclude_keywords
+  # (you'll have graduated by the time any new one would start). This is a
+  # secondary safety net for full-time/new-grad postings that still name a
+  # future season+year start (e.g. "New Grad SWE -- Fall 2027 start") earlier
+  # than you're available. Based on graduating Dec 2026 -- adjust if your
+  # grad date changes. Titles with no season/year (most full-time postings)
   # are never excluded by this -- there's no signal to act on.
   earliest_start: "2027-01"
 

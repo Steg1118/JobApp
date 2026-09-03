@@ -7,10 +7,12 @@
 # Companies checked but NOT found on Greenhouse/Lever/Ashby under any slug
 # guess tried (likely Workday or a fully custom/internal ATS -- per the scope
 # doc's Non-Goals, those aren't auto-scraped in v1): Valve, Mojang, Obsidian,
-# Sega, Unity, Uber, Google, Meta, Amazon, Microsoft, Apple. If you find one
-# of these on Greenhouse/Lever/Ashby under a different slug, add it below --
-# otherwise they'll only show up here via the GitHub-tracker fallback source
-# (`--with-github-tracker`), and you'll apply on their own careers site.
+# Sega, Unity, Uber, Google, Meta, Amazon, Microsoft, Apple, NVIDIA, Intel
+# (both NVIDIA and Intel run on Workday). If you find one of these on
+# Greenhouse/Lever/Ashby under a different slug, add it below -- otherwise
+# they'll only show up here via the GitHub-tracker fallback source
+# (`--with-github-tracker`), or you can add a listing by hand from the
+# checklist's "Add a listing manually" form.
 
 greenhouse:
   # gaming

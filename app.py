@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from datetime import date, datetime
 from pathlib import Path
 
 import streamlit as st
 
 from filters.filter_engine import (
+    DISTANCE_TIER_ORDER,
     apply_filters,
     compute_tier,
-    extract_location_bucket,
+    extract_distance_info,
     extract_start_signal,
     load_settings,
 )
@@ -37,6 +39,13 @@ STATUS_LABELS = ["Not applied", "Applied", "No response"]
 
 TIER_LABEL = {1: "Tier 1 -- dream fit", 2: "Tier 2 -- solid fit", 3: "Tier 3 -- volume play"}
 CATEGORY_LABEL = {"gaming": "Gaming", "non_gaming": "Non-gaming", "unknown": "Unknown"}
+
+
+def _parse_deadline(value: str) -> date | None:
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date() if value else None
+    except ValueError:
+        return None
 
 st.set_page_config(page_title="JobApp", layout="wide")
 st.title("JobApp")
@@ -63,6 +72,38 @@ if st.button("Pull & Filter Now", type="primary"):
     st.success(f"Pulled {len(postings)}, matched {len(filtered)}, logged {len(to_log)} new since last pull.")
     st.rerun()
 
+with st.expander("+ Add a listing manually (for companies with no public API board, e.g. NVIDIA, Intel)"):
+    with st.form("manual_add_form", clear_on_submit=True):
+        m_company = st.text_input("Company")
+        m_title = st.text_input("Job title")
+        m_url = st.text_input("Posting URL")
+        m_location = st.text_input("Location", placeholder="e.g. Rancho Cordova, CA")
+        m_category = st.selectbox("Category", options=["gaming", "non_gaming", "unknown"], index=2)
+        submitted = st.form_submit_button("Add to checklist")
+        if submitted:
+            if not m_company or not m_title or not m_url:
+                st.error("Company, title, and URL are required.")
+            elif m_url in application_log.load_seen_urls():
+                st.warning("That URL is already on the checklist.")
+            else:
+                application_log.append(
+                    [
+                        {
+                            "company": m_company,
+                            "company_slug": m_company.strip().lower().replace(" ", ""),
+                            "title": m_title,
+                            "location": m_location,
+                            "source": "manual",
+                            "id": "",
+                            "url": m_url,
+                            "category": m_category,
+                        }
+                    ],
+                    status="found",
+                )
+                st.success(f"Added {m_company} -- {m_title}.")
+                st.rerun()
+
 st.divider()
 
 # --- Checklist -----------------------------------------------------------
@@ -73,27 +114,34 @@ applied_count = sum(1 for r in all_rows if r["status"] == "applied")
 st.caption(f"**{applied_count} of {len(all_rows)} applied**")
 
 for row in all_rows:
-    row["_bucket"] = extract_location_bucket(row, settings)
+    row["_distance_miles"], row["_distance_tier"] = extract_distance_info(row, settings)
     row["_tier"] = compute_tier(row, settings)
     row["_category_label"] = CATEGORY_LABEL.get(row.get("category") or "unknown", "Unknown")
 
-col_status, col_cat, col_loc = st.columns(3)
+col_status, col_cat, col_dist = st.columns(3)
 with col_status:
     status_filter = st.multiselect("Status", options=STATUS_LABELS, default=[])
 with col_cat:
     category_filter = st.multiselect("Category", options=sorted(set(CATEGORY_LABEL.values())), default=[])
-with col_loc:
-    location_filter = st.multiselect(
-        "Location", options=sorted({r["_bucket"] for r in all_rows}), default=[]
+with col_dist:
+    present_tiers = {r["_distance_tier"] for r in all_rows}
+    distance_filter = st.multiselect(
+        "Distance from home",
+        options=[t for t in DISTANCE_TIER_ORDER if t in present_tiers],
+        default=[],
     )
+
+sort_by_deadline = st.checkbox("Sort: nearest deadline first", value=False)
 
 display_rows = [
     r
     for r in all_rows
     if (not status_filter or STATUS_TO_LABEL.get(r["status"], "Not applied") in status_filter)
     and (not category_filter or r["_category_label"] in category_filter)
-    and (not location_filter or r["_bucket"] in location_filter)
+    and (not distance_filter or r["_distance_tier"] in distance_filter)
 ]
+if sort_by_deadline:
+    display_rows = sorted(display_rows, key=lambda r: (r.get("deadline") or "9999-99-99"))
 st.caption(f"Showing {len(display_rows)} of {len(all_rows)}")
 
 if not display_rows:
@@ -108,12 +156,15 @@ for row in display_rows:
         with c_info:
             tier_badge = TIER_LABEL[row["_tier"]]
             st.markdown(f"**{row['company']}** — {row['title']}  \n`{tier_badge}`")
-            start = extract_start_signal(row["title"])
-            start_bit = f" · Starts: {start}" if start else ""
+            start = extract_start_signal(row["title"]) or "Not specified"
             logged = (row.get("date_logged") or "")[:10]
+            miles = row["_distance_miles"]
+            distance_str = f"{row['_distance_tier']} (~{int(miles)} mi)" if miles is not None else row["_distance_tier"]
+            deadline_str = row.get("deadline") or "no deadline set"
             st.caption(
-                f"{row['location']} ({row['_bucket']}) · {row['_category_label']} · {row['source']}"
-                f"{start_bit} · logged {logged}"
+                f"**Start: {start}**  ·  **Deadline: {deadline_str}**  \n"
+                f"{row['location']} — {distance_str}  ·  {row['_category_label']}  ·  "
+                f"{row['source']}  ·  logged {logged}"
             )
             st.markdown(f"[Open posting]({row['url']})")
 
@@ -125,6 +176,16 @@ for row in display_rows:
             )
             if new_label != current_label:
                 application_log.update_status(row["url"], LABEL_TO_STATUS[new_label])
+                st.rerun()
+
+            current_deadline_str = row.get("deadline") or ""
+            new_deadline = st.date_input(
+                "Deadline", value=_parse_deadline(current_deadline_str),
+                key=f"deadline_{row_key}", format="YYYY-MM-DD",
+            )
+            new_deadline_str = new_deadline.isoformat() if new_deadline else ""
+            if new_deadline_str != current_deadline_str:
+                application_log.update_deadline(row["url"], new_deadline_str)
                 st.rerun()
 
             if resolve_ats(row) is None:
