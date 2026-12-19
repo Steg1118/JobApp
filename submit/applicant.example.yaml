@@ -1,0 +1,17 @@
+# Copy this file to submit/applicant.yaml (git-ignored) and fill in your details.
+# Used to fill the unambiguous personal-info fields on application forms.
+# Screening, EEO, work-authorization and compensation questions are deliberately
+# left blank for you to answer yourself in the browser window review_queue.py opens.
+
+first_name: "Your"
+last_name: "Name"
+email: "you@example.com"
+phone: "+1 (555) 555-5555"
+location: "City, ST"
+
+# Optional -- leave blank ("") to skip.
+linkedin_url: ""
+github_url: ""
+website_url: ""
+
+resume_path: "resumes/base_resume.pdf"

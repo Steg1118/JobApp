@@ -6,3 +6,9 @@ __pycache__/
 data/tailored/*.aux
 data/tailored/*.log
 data/tailored/*.out
+
+# Personal data -- never commit
+submit/applicant.yaml
+resumes/
+data/application_log.csv
+data/tailored/

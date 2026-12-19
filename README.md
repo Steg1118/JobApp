@@ -82,10 +82,11 @@ hitting `daily_application_cap`. Full history lives in `data/application_log.csv
   each tagged `gaming` or `non_gaming`
 - `filters/settings.yaml` — your role/degree/comp/start-date preferences,
   your home location (used for the distance filter), and company tiers
-- `submit/applicant.yaml` — your name/email/phone/location/LinkedIn/GitHub/website,
+- `submit/applicant.yaml` — copy from `submit/applicant.example.yaml` (git-ignored); your name/email/phone/location/LinkedIn/GitHub/website,
   used to fill application forms. Screening/EEO/work-authorization questions are
   deliberately left for you to answer by hand in the prefill browser window.
-- `resumes/base_resume.pdf` — the resume used for every prefilled application.
+- `resumes/base_resume.pdf` — the resume used for every prefilled application
+  (git-ignored; add your own).
 
 ## Notes
 
